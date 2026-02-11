@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sheet Sender</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 40px;
+            width: 100%;
+            max-width: 500px;
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+            font-size: 24px;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        #textBox {
+            flex: 1;
+            padding: 12px 16px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+
+        #textBox:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        #indicator {
+            width: 50px;
+            height: 50px;
+            border-radius: 8px;
+            background: #e0e0e0;
+            transition: background-color 0.3s;
+        }
+
+        #indicator.success {
+            background: #4caf50;
+        }
+
+        #indicator.error {
+            background: #f44336;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+        }
+
+        button {
+            flex: 1;
+            padding: 14px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        #pasteBtn {
+            background: #667eea;
+            color: white;
+        }
+
+        #pasteBtn:hover {
+            background: #5568d3;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+
+        #sendBtn {
+            background: #764ba2;
+            color: white;
+        }
+
+        #sendBtn:hover {
+            background: #653a8e;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(118, 75, 162, 0.4);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .status-message {
+            margin-top: 15px;
+            padding: 12px;
+            border-radius: 8px;
+            text-align: center;
+            font-size: 14px;
+            display: none;
+        }
+
+        .status-message.show {
+            display: block;
+        }
+
+        .status-message.success {
+            background: #e8f5e9;
+            color: #2e7d32;
+        }
+
+        .status-message.error {
+            background: #ffebee;
+            color: #c62828;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📝 Sheet Sender</h1>
+        
+        <div class="input-group">
+            <input type="text" id="textBox" placeholder="Enter or paste text here...">
+            <div id="indicator"></div>
+        </div>
+
+        <div class="button-group">
+            <button id="pasteBtn">📋 Paste</button>
+            <button id="sendBtn">🚀 Send</button>
+        </div>
+
+        <div id="statusMessage" class="status-message"></div>
+    </div>
+
+    <script>
+        const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxpQMnseG33iUwT29cDvXG7sb2S5ojiYJNitfVfcVHjF4ndfDkv_Ckqly6PcHGB9ogHGQ/exec';
+        
+        const textBox = document.getElementById('textBox');
+        const indicator = document.getElementById('indicator');
+        const pasteBtn = document.getElementById('pasteBtn');
+        const sendBtn = document.getElementById('sendBtn');
+        const statusMessage = document.getElementById('statusMessage');
+
+        // Paste button functionality
+        pasteBtn.addEventListener('click', async () => {
+            try {
+                const text = await navigator.clipboard.readText();
+                textBox.value = text;
+                showStatus('Pasted from clipboard!', 'success');
+            } catch (err) {
+                console.error('Failed to read clipboard:', err);
+                showStatus('Failed to paste. Please use Ctrl+V manually.', 'error');
+            }
+        });
+
+        // Send button functionality
+        sendBtn.addEventListener('click', async () => {
+            const text = textBox.value.trim();
+            
+            if (!text) {
+                showStatus('Please enter some text first!', 'error');
+                setIndicator('error', 2000);
+                return;
+            }
+
+            sendBtn.disabled = true;
+            sendBtn.textContent = '⏳ Sending...';
+
+            try {
+                // First, read the sheet to find the next blank row in column A
+                const readResponse = await fetch(`${SCRIPT_URL}?action=read`);
+                const readData = await readResponse.json();
+                
+                if (readData.error) {
+                    throw new Error(readData.error);
+                }
+
+                // Find the next blank row in column A (index 0)
+                let nextRow = 2; // Start from row 2 (after header)
+                if (readData.values) {
+                    for (let i = 0; i < readData.values.length; i++) {
+                        if (!readData.values[i][0]) {
+                            nextRow = i + 2; // +2 because array is 0-indexed and starts after header
+                            break;
+                        }
+                    }
+                    // If all rows have data, append to the next row
+                    if (nextRow === 2 && readData.values.length > 0) {
+                        nextRow = readData.values.length + 2;
+                    }
+                }
+
+                // Now write to column A (which is column 1 in Apps Script)
+                const writeUrl = `${SCRIPT_URL}?action=writeColumnA&row=${nextRow}&value=${encodeURIComponent(text)}`;
+                const writeResponse = await fetch(writeUrl);
+                const writeData = await writeResponse.json();
+
+                if (writeData.error) {
+                    throw new Error(writeData.error);
+                }
+
+                // Success!
+                setIndicator('success', 4000);
+                showStatus(`Successfully sent to row ${nextRow}!`, 'success');
+                textBox.value = '';
+                
+            } catch (error) {
+                console.error('Error:', error);
+                setIndicator('error', 4000);
+                showStatus(`Error: ${error.message}`, 'error');
+            } finally {
+                sendBtn.disabled = false;
+                sendBtn.textContent = '🚀 Send';
+            }
+        });
+
+        // Enter key to send
+        textBox.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendBtn.click();
+            }
+        });
+
+        function setIndicator(type, duration) {
+            indicator.className = type;
+            setTimeout(() => {
+                indicator.className = '';
+            }, duration);
+        }
+
+        function showStatus(message, type) {
+            statusMessage.textContent = message;
+            statusMessage.className = `status-message show ${type}`;
+            
+            setTimeout(() => {
+                statusMessage.className = 'status-message';
+            }, 4000);
+        }
+    </script>
+</body>
+</html>
